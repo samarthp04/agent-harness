@@ -1,0 +1,55 @@
+# Quality gates on every push and pull request:
+#   python: Ruff lint + format check, then the full test suite against a real PostgreSQL and the Docker
+#           sandbox (graph runs use a scripted model, so no LLM is needed in CI)
+#   web:    strict TypeScript type-check and production build of the review UI
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: harness
+          POSTGRES_PASSWORD: harness
+          POSTGRES_DB: harness
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U harness -d harness"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://harness:harness@localhost:5432/harness
+      HARNESS_SANDBOX: docker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Build the sandbox image
+        run: docker build -t agent-harness-runner -f docker/runner.Dockerfile docker
+      - name: Test
+        run: uv run pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build

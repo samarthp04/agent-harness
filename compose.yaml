@@ -1,0 +1,34 @@
+# Local infrastructure for the harness: PostgreSQL (durable runs and checkpoints) and Arize Phoenix (traces).
+#   docker compose up -d
+# Then start the app with the settings in .env.example:  uv run --env-file .env agent-harness-ui
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: harness
+      POSTGRES_PASSWORD: harness  # local development only; the port is bound to 127.0.0.1
+      POSTGRES_DB: harness
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harness -d harness"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    environment:
+      PHOENIX_ENABLE_AUTH: "false"  # local development only; the ports are bound to 127.0.0.1
+      PHOENIX_WORKING_DIR: /mnt/data
+    volumes:
+      - phoenix:/mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"  # UI and OTLP over HTTP
+      - "127.0.0.1:4317:4317"  # OTLP over gRPC
+
+volumes:
+  pgdata:
+  phoenix:

@@ -1,0 +1,49 @@
+[project]
+name = "agent-harness"
+version = "0.1.0"
+description = "A LangGraph test-writing agent inside a harness: tool calling, guardrails, human approval and evals."
+readme = "README.md"
+authors = [
+    { name = "Samarth Pal", email = "92518323+samarthp04@users.noreply.github.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "arize-phoenix-otel>=0.17.3",
+    "fastapi>=0.165.0",
+    "langchain-ollama>=1.2.0",
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-postgres>=3.2.1",
+    "openinference-instrumentation-langchain>=0.1.90",
+    "psycopg[binary,pool]>=3.3.9",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+agent-harness = "agent_harness:main"
+agent-harness-evals = "agent_harness.evals:main"
+agent-harness-ui = "agent_harness.server:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]  # from third-party packages (langsmith on Python 3.15)
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["evals/cases"]  # eval inputs are fixtures, kept exactly as written
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]  # long lines are left to the formatter
+
