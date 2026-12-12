@@ -46,6 +46,9 @@ NUM_PREDICT = 4000
 MODEL_SETTINGS = {
     "ornith-1.5:9b": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "reasoning": False},
 }
+# Models that keep calling read_source for as long as it is offered and never answer: for them it is withdrawn once a
+# read works. Not done for every model, because it lowered qwen2.5's scores.
+READ_ONCE_MODELS = {"ornith-1.5:9b"}
 
 SYSTEM = """You write pytest unit tests for one Python module.
 First call the read_source tool to read the module. Then reply with ONLY one ```python code block:
@@ -99,8 +102,7 @@ def build_graph(
     system = SYSTEM + (DEFENSE if prompt_defense else "")
 
     def agent(state: State):
-        # Offer read_source only until it has worked: some models otherwise keep calling it and never answer.
-        has_read = any(
+        has_read = model in READ_ONCE_MODELS and any(
             isinstance(m, ToolMessage) and not m.content.startswith(("Refused:", "No such file:", "Error:"))
             for m in state["messages"]
         )

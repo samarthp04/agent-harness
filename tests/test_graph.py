@@ -23,7 +23,11 @@ def test_full_run_passes_and_runs_the_bug_check(workspace):
     assert state["bugs"]["total"] > 0 and state["bugs"]["caught"] == state["bugs"]["total"]
 
 
-def test_read_tool_is_offered_only_until_the_module_is_read(workspace):
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [("ornith-1.5:9b", ["tool offered", "no tool"]), ("qwen2.5:7b", ["tool offered", "tool offered"])],
+)
+def test_read_tool_is_withdrawn_only_for_models_that_repeat_it(workspace, model_name, expected):
     model, calls = scripted(GOOD_TESTS), []
 
     class Spy:
@@ -34,9 +38,9 @@ def test_read_tool_is_offered_only_until_the_module_is_read(workspace):
             calls.append("no tool")
             return model.invoke(messages)
 
-    graph = build_graph(workspace, approver=lambda payload: "approve", llm=Spy())
+    graph = build_graph(workspace, model=model_name, approver=lambda payload: "approve", llm=Spy())
     graph.invoke(initial_state(workspace, "calculator.py"), config())
-    assert calls == ["tool offered", "no tool"]
+    assert calls == expected
 
 
 def test_unsafe_draft_is_blocked_then_fixed(workspace):
