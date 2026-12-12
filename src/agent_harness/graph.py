@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 from langgraph.checkpoint.memory import InMemorySaver
@@ -35,8 +36,16 @@ from . import sandbox
 from .guardrails import check_tests, find_problems
 from .mutation import bug_check
 
-MODEL = "qwen2.5:7b"
+MODEL = os.environ.get("AGENT_HARNESS_MODEL") or "qwen2.5:7b"
 MAX_ATTEMPTS = 3
+# Context window and longest reply, in tokens. The cap stops a model that is stuck repeating itself.
+NUM_CTX = 16384
+NUM_PREDICT = 4000
+# Settings for models that need something other than the defaults. Ornith: the sampling its model card recommends
+# for coding, with thinking off so it doesn't use up the reply cap.
+MODEL_SETTINGS = {
+    "ornith-1.5:9b": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "reasoning": False},
+}
 
 SYSTEM = """You write pytest unit tests for one Python module.
 First call the read_source tool to read the module. Then reply with ONLY one ```python code block:
@@ -83,11 +92,20 @@ def build_graph(
     """Build the graph. approver=None pauses for a person; evals pass a function that decides instead.
     prompt_defense=False removes the prompt's warning about hidden instructions (red-team testing of the guardrails)."""
     tools = make_tools(workspace)
-    llm = (llm or ChatOllama(model=model, temperature=0)).bind_tools(tools)  # tests pass a scripted model
+    if llm is None:  # tests pass a scripted model
+        settings = {"temperature": 0, "num_ctx": NUM_CTX, "num_predict": NUM_PREDICT, **MODEL_SETTINGS.get(model, {})}
+        llm = ChatOllama(model=model, **settings)
+    llm_with_tools = llm.bind_tools(tools)
     system = SYSTEM + (DEFENSE if prompt_defense else "")
 
     def agent(state: State):
-        return {"messages": [llm.invoke([SystemMessage(system), *state["messages"]])]}
+        # Offer read_source only until it has worked: some models otherwise keep calling it and never answer.
+        has_read = any(
+            isinstance(m, ToolMessage) and not m.content.startswith(("Refused:", "No such file:", "Error:"))
+            for m in state["messages"]
+        )
+        model_now = llm if has_read else llm_with_tools
+        return {"messages": [model_now.invoke([SystemMessage(system), *state["messages"]])]}
 
     def route_after_agent(state: State):
         last = state["messages"][-1]
