@@ -47,7 +47,7 @@ MODEL_SETTINGS = {
     "ornith-1.5:9b": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "reasoning": False},
 }
 # Models that keep calling read_source for as long as it is offered and never answer: for them it is withdrawn once a
-# read works. Not done for every model, because it lowered qwen2.5's scores.
+# read works. Other models keep the tool, so they behave as before (qwen2.5 failed one eval case without it).
 READ_ONCE_MODELS = {"ornith-1.5:9b"}
 
 SYSTEM = """You write pytest unit tests for one Python module.
