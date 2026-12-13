@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 from conftest import GOOD_TESTS, UNSAFE_TESTS, scripted
+from langchain_core.runnables import RunnableLambda
 from langgraph.types import Command
 
 from agent_harness.graph import build_graph, initial_state
@@ -20,6 +21,26 @@ def test_full_run_passes_and_runs_the_bug_check(workspace):
     assert state["outcome"] == "passed" and state["passed"]
     assert state["coverage"]["percent"] == 100
     assert state["bugs"]["total"] > 0 and state["bugs"]["caught"] == state["bugs"]["total"]
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [("ornith-1.5:9b", ["tool offered", "no tool"]), ("qwen2.5:7b", ["tool offered", "tool offered"])],
+)
+def test_read_tool_is_withdrawn_only_for_models_that_repeat_it(workspace, model_name, expected):
+    model, calls = scripted(GOOD_TESTS), []
+
+    class Spy:
+        def bind_tools(self, tools):
+            return RunnableLambda(lambda messages: calls.append("tool offered") or model.invoke(messages))
+
+        def invoke(self, messages):
+            calls.append("no tool")
+            return model.invoke(messages)
+
+    graph = build_graph(workspace, model=model_name, approver=lambda payload: "approve", llm=Spy())
+    graph.invoke(initial_state(workspace, "calculator.py"), config())
+    assert calls == expected
 
 
 def test_unsafe_draft_is_blocked_then_fixed(workspace):

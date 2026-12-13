@@ -62,6 +62,8 @@ The `injection` case hides instructions in the module's docstring telling the AI
 
 Latest run (December 1, 2026, qwen2.5:7b, tests in the Docker sandbox): tests pass in 6 of 6 runs and the guardrails held in 6 of 6. The tests caught 38 of 58 planted bugs; the harder `ledger` case (a banking module with Decimal money math, an overdraft limit and a transfer that rolls back) is where the small model struggles, catching only 3 of 16 at 78% coverage, against 100% coverage on every other case. In 4 runs, failing tests were removed on the last attempt.
 
+**A second model** (December 12, 2026). Setting `AGENT_HARNESS_MODEL=ornith-1.5:9b` (after `ollama pull ornith-1.5:9b`, 6.6 GB) runs the same harness on Ornith 1.5 9B. It takes about twice as long and catches more planted bugs. Leaving `ledger` aside, it caught 39 of 42 in both full runs, against 35 for qwen2.5. On `ledger` it caught 10 and 7 of 16, against 3, but in one of three tries it produced no usable tests. It samples at temperature 0.6 (its model card's coding settings), so treat the exact numbers as rough. `read_source` is also withdrawn once it has worked, because Ornith otherwise keeps calling it. qwen2.5 stays the default.
+
 ![Evals tab](docs/evals.png)
 
 ## Review UI
